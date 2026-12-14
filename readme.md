@@ -29,26 +29,29 @@ Key visualizations:
 ## Architecture
 
 ```mermaid
+
 flowchart LR
     direction LR
 
     API["🌐 France Travail API"]
     Airflow["🚀 Apache Airflow"]
+    dbt[["🛠️ dbt Core<br/>(Transformation Engine)"]]
     Metabase["📊 Metabase Dashboard"]
 
     subgraph Snowflake ["❄️ Snowflake Cloud Data Warehouse"]
         direction LR
         Raw[("📁 RAW_JOBS<br/>(Raw Layer)")]
-        dbt[["🛠️ dbt Core<br/>(Transformations)"]]
         Staging[("🧹 PUBLIC_STAGING<br/>(Staging Layer)")]
         Intermediate[("📂 PUBLIC_INTERMEDIATE<br/>(Intermediate Layer)")]
         Marts[("🎯 PUBLIC_MARTS<br/>(Analytics Layer)")]
 
-        Raw --> dbt --> Staging --> Intermediate --> Marts
+        Raw --> Staging --> Intermediate --> Marts
     end
 
     API -->|Ingest| Airflow
     Airflow -->|Load| Raw
+    Airflow -->|Execute dbt| dbt
+    dbt -->|Transform in Snowflake| Staging
     Marts -->|Query| Metabase
 
     classDef external fill:#f8f9fa,stroke:#343a40,stroke-width:2px,color:#212529,font-weight:bold;
@@ -63,7 +66,8 @@ flowchart LR
     class dbt dbtStyle;
     class Metabase bi;
 
-    style Snowflake fill:#f1f3f5,stroke:#ced4da,stroke-width:2px,stroke-dasharray: 5 5,color:#495057,font-weight:bold;
+    style Snowflake fill:#f1f3f5,stroke:#ced4da,stroke-width:2px,stroke-dasharray:5 5,color:#495057,font-weight:bold;
+
 ```
 
 ---
