@@ -40,11 +40,11 @@ RETRY_POLICY = Retry(
     total=2,
     backoff_factor=1,
     status_forcelist=[429, *range(500, 600)],
-    allowed_methods=["GET", "POST"],  
-    raise_on_status=False,  
+    allowed_methods=["GET", "POST"],
+    raise_on_status=False,
 )
 
-# Salary parsing 
+# Salary parsing
 MIN_PLAUSIBLE_ANNUAL_SALARY = 15_000.0
 MAX_PLAUSIBLE_ANNUAL_SALARY = 300_000.0
 _MONTHS_RE = re.compile(r"sur\s+(\d+(?:[.,]\d+)?)\s*mois", re.IGNORECASE)

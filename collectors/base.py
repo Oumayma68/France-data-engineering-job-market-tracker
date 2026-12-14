@@ -10,11 +10,11 @@ class JobOffer:
     title: str
     company: str
     location: str
-    contract_type: str      
+    contract_type: str
     salary_min: float | None
     salary_max: float | None
     skills: list[str] | None       # extracted from the title/description
-    source: str              
+    source: str
     url: str
     published_at: datetime | None
     collected_at: datetime

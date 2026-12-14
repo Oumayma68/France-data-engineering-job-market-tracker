@@ -9,7 +9,6 @@ from airflow.providers.standard.operators.bash import BashOperator
 from airflow.providers.standard.operators.python import PythonOperator
 from airflow.sdk import Variable
 
-
 sys.path.insert(0, "/opt/airflow/projects/job-market-tracker")
 
 
