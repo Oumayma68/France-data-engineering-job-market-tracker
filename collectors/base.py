@@ -1,6 +1,6 @@
-from dataclasses import dataclass, asdict
-from datetime import datetime
 import re
+from dataclasses import asdict, dataclass
+from datetime import datetime
 
 
 @dataclass
@@ -10,11 +10,11 @@ class JobOffer:
     title: str
     company: str
     location: str
-    contract_type: str       # CDI, CDD, Freelance...
+    contract_type: str      
     salary_min: float | None
     salary_max: float | None
     skills: list[str] | None       # extracted from the title/description
-    source: str              # adzuna, wttj, linkedin...
+    source: str              
     url: str
     published_at: datetime | None
     collected_at: datetime
@@ -36,7 +36,7 @@ SKILLS_KEYWORDS = [
     "SQL",
 
     # Big Data
-    "Apache Spark",
+    "Spark",
     "PySpark",
     "Hadoop",
     "Kafka",

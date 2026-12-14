@@ -1,4 +1,3 @@
-
 WITH jobs AS (
     SELECT
         job_id,
@@ -6,7 +5,15 @@ WITH jobs AS (
         month,
         skills
     FROM {{ ref('jobs_clean') }}
-    WHERE skills IS NOT NULL
+),
+
+monthly_job_counts AS (
+    SELECT
+        year,
+        month,
+        COUNT(DISTINCT job_id) AS total_jobs
+    FROM jobs
+    GROUP BY year, month
 ),
 
 exploded AS (
@@ -17,6 +24,7 @@ exploded AS (
         LOWER(TRIM(s.value::STRING)) AS skill
     FROM jobs j,
     LATERAL FLATTEN(input => j.skills) s
+    WHERE j.skills IS NOT NULL
 ),
 
 aggregated AS (
@@ -34,12 +42,17 @@ aggregated AS (
 
 with_rank AS (
     SELECT
-        *,
+        a.*,
+        ROUND(100.0 * a.mention_count / NULLIF(m.total_jobs, 0), 2)
+            AS pct_of_jobs,
         RANK() OVER (
-            PARTITION BY year, month
-            ORDER BY mention_count DESC
+            PARTITION BY a.year, a.month
+            ORDER BY a.mention_count DESC
         ) AS monthly_rank
-    FROM aggregated
+    FROM aggregated a
+    INNER JOIN monthly_job_counts m
+        ON a.year = m.year
+       AND a.month = m.month
 )
 
 SELECT *

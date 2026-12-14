@@ -17,6 +17,7 @@ SELECT
     j.salary_mid,
     j.published_at,
     j.collected_at,
+    j.last_seen_at,
     j.year,
     j.month,
     j.week,
@@ -25,4 +26,4 @@ FROM stg j
 LEFT JOIN {{ ref('platforms') }} p
     ON LOWER(TRIM(j.company_norm)) = LOWER(TRIM(p.platform_name))
 WHERE p.platform_name IS NULL
-  AND j.company != ''
+  AND TRIM(j.job_title) != ''

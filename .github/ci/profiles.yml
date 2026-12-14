@@ -1,0 +1,14 @@
+# Dummy profile used by CI for `dbt parse` only.
+job_market_tracker:
+  target: ci
+  outputs:
+    ci:
+      type: snowflake
+      account: ci-dummy-account
+      user: ci
+      password: ci
+      role: ci
+      database: JOBMARKET
+      warehouse: COMPUTE_WH
+      schema: PUBLIC
+      threads: 1

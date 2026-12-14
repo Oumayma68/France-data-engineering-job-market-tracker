@@ -1,4 +1,3 @@
-
 WITH source AS (
     SELECT *
     FROM {{ source('raw', 'RAW_JOBS') }}
@@ -8,13 +7,13 @@ cleaned AS (
     SELECT
         ID                                          AS job_id,
         TITLE                                       AS job_title,
-        COMPANY                                     AS company,
+        COALESCE(NULLIF(TRIM(COMPANY), ''), 'inconnu') AS company,
         LOCATION                                    AS location,
         CONTRACT_TYPE                               AS contract_type,
         SOURCE                                      AS source,
         URL                                         AS url,
 
-        -- Salaires : neutralisation des valeurs invalides
+        -- Salaries: neutralize invalid values
         CASE
             WHEN SALARY_MIN > 0
              AND SALARY_MAX > 0
@@ -37,6 +36,7 @@ cleaned AS (
 
         PUBLISHED_AT::TIMESTAMP_TZ                  AS published_at,
         COLLECTED_AT::TIMESTAMP_TZ                  AS collected_at,
+        LAST_SEEN_AT::TIMESTAMP_TZ                  AS last_seen_at,
         YEAR(PUBLISHED_AT::TIMESTAMP_TZ)            AS year,
         MONTH(PUBLISHED_AT::TIMESTAMP_TZ)           AS month,
         WEEKOFYEAR(PUBLISHED_AT::TIMESTAMP_TZ)      AS week,
@@ -45,8 +45,9 @@ cleaned AS (
     FROM source
 
     WHERE ID IS NOT NULL
+      AND TRIM(ID) != ''
       AND TITLE IS NOT NULL
-      AND COMPANY IS NOT NULL
+      AND TRIM(TITLE) != ''
       AND PUBLISHED_AT::TIMESTAMP_TZ <= CURRENT_TIMESTAMP()
 ),
 
@@ -65,16 +66,15 @@ with_mid AS (
 normalized AS (
     SELECT
         *,
-        REGEXP_REPLACE(
+        TRIM(REGEXP_REPLACE(
             LOWER(TRIM(job_title)),
-            '( h/f| f/h| hf|\(h/f\)|\[h/f\]|/h/f| h\.f\.)',
+            $$(\(h/f\)|\(f/h\)|\[h/f\]|\[f/h\]|/h/f|/f/h| h/f| f/h| hf| h\.f\.)$$,
             ''
-        ) AS title_norm,
+        )) AS title_norm,
 
-        REGEXP_REPLACE(
-            LOWER(TRIM(company)),
-            '\\s+',
-            ' '
+        NULLIF(
+            REGEXP_REPLACE(LOWER(TRIM(company)), '\\s+', ' '),
+            'inconnu'
         ) AS company_norm,
 
         REGEXP_REPLACE(
@@ -102,6 +102,7 @@ SELECT
     salary_mid,
     published_at,
     collected_at,
+    last_seen_at,
     year,
     month,
     week,

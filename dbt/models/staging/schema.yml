@@ -17,7 +17,7 @@ models:
           - not_null
 
       - name: company
-        description: "Company offering the position"
+        description: "Company name, or inconnu when the employer is anonymous"
         tests:
           - not_null
 
@@ -25,9 +25,12 @@ models:
         description: "Publication date of the offer"
 
       - name: collected_at
-        description: "Date on which the offer was collected"
+        description: "Date on which the offer was first collected"
         tests:
           - not_null
+
+      - name: last_seen_at
+        description: "Date on which the offer was last returned by the API"
 
       - name: salary_mid
         description: >

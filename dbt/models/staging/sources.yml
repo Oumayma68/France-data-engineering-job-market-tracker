@@ -1,10 +1,9 @@
-
 version: 2
 
 sources:
   - name: raw
-    database: JOBMARKET
-    schema: PUBLIC
+    database: "JOBMARKET"
+    schema: "PUBLIC"
     description: "Raw data loaded by the Airflow collector."
     tables:
       - name: RAW_JOBS
@@ -14,7 +13,9 @@ sources:
           A MERGE operation inserts new offers and updates existing ones.
 
         config:
-          loaded_at_field: COLLECTED_AT
+          # LAST_SEEN_AT moves forward every time the offer is returned by the API,
+          # so freshness reflects the last successful collection.
+          loaded_at_field: LAST_SEEN_AT
           freshness:
             warn_after:
               count: 2
@@ -50,3 +51,15 @@ sources:
               - not_null:
                   config:
                     severity: warn
+
+          - name: SALARY_MIN
+            description: "Minimum gross annual salary (raw value). Range checked by assert_salary_min_lte_max."
+
+          - name: SALARY_MAX
+            description: "Maximum gross annual salary (raw value)."
+
+          - name: COLLECTED_AT
+            description: "When the offer was first collected (never overwritten by later runs)."
+
+          - name: LAST_SEEN_AT
+            description: "When the offer was last returned by the API. Used for source freshness."

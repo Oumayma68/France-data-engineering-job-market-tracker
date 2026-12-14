@@ -1,15 +1,8 @@
-# Python dependencies to reproduce the project.
-# Airflow itself is usually installed separately (Docker image or the official
-# constraints file); only the packages this project imports are listed here.
-
 # Collection & loading (used inside the Airflow DAG)
-requests
-pandas
-snowflake-connector-python[pandas]
-apache-airflow-providers-snowflake
+requests>=2.31,<3
+pandas>=2.0,<4
+snowflake-connector-python[pandas]>=3.12,<6
+apache-airflow-providers-snowflake>=5.0,<7
 
-# Transformation
-dbt-snowflake
-
-# Tests
-pytest
+# Transformation (dbt Core + Snowflake adapter)
+dbt-snowflake>=1.10,<2

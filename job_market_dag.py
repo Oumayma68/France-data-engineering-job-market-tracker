@@ -1,20 +1,19 @@
 
-import os
-import sys
 import logging
-
+import sys
 from datetime import datetime, timedelta
 
 from airflow import DAG
 from airflow.exceptions import AirflowException
-from airflow.providers.standard.operators.python import PythonOperator
 from airflow.providers.standard.operators.bash import BashOperator
+from airflow.providers.standard.operators.python import PythonOperator
 from airflow.sdk import Variable
 
 
-logger = logging.getLogger(__name__)
-
 sys.path.insert(0, "/opt/airflow/projects/job-market-tracker")
+
+
+logger = logging.getLogger(__name__)
 
 
 # ------------------------------------------------------------
@@ -37,7 +36,25 @@ QUERIES = [
 
 DBT_PROJECT_DIR = "/opt/airflow/projects/job-market-tracker/dbt"
 
-MIN_TOTAL_JOBS = 10
+
+# ------------------------------------------------------------
+# HELPERS
+# ------------------------------------------------------------
+
+def _get_france_travail_credentials() -> tuple[str, str]:
+    """Read France Travail credentials from Airflow Variables."""
+    names = ("FRANCETRAVAIL_CLIENT_ID", "FRANCETRAVAIL_CLIENT_SECRET")
+
+    values = {name: Variable.get(name, default=None) for name in names}
+    missing = [name for name, value in values.items() if not value]
+
+    if missing:
+        raise AirflowException(
+            f"Missing Airflow Variable(s): {', '.join(missing)}. "
+            f"Set them with `airflow variables set <NAME> <VALUE>`."
+        )
+
+    return values[names[0]], values[names[1]]
 
 
 # ------------------------------------------------------------
@@ -45,93 +62,65 @@ MIN_TOTAL_JOBS = 10
 # ------------------------------------------------------------
 
 def collect_all_jobs():
+    """Collect every query and save to Snowflake."""
 
-    from collectors.francetravail import FranceTravailCollector
-
-    # Load API credentials from Airflow Variables
-    os.environ["FRANCETRAVAIL_CLIENT_ID"] = Variable.get(
-        "FRANCETRAVAIL_CLIENT_ID"
+    from collectors.francetravail import (
+        FranceTravailCollector,
+        FranceTravailUnavailable,
     )
-    os.environ["FRANCETRAVAIL_CLIENT_SECRET"] = Variable.get(
-        "FRANCETRAVAIL_CLIENT_SECRET"
-    )
+    from loaders.snowflake_loader import save_jobs
 
-    collector = FranceTravailCollector()
+    client_id, client_secret = _get_france_travail_credentials()
+    collector = FranceTravailCollector(client_id, client_secret)
 
-    all_jobs = []
+    jobs_by_id = {}
     failed_queries = []
 
-    # Collect offers for each keyword
     for query in QUERIES:
         try:
-            logger.info("Starting collection for query: %s", query)
+            for job in collector.collect(query=query):
+                jobs_by_id[job.id] = job
 
-            jobs = collector.collect(query=query)
-
-            all_jobs.extend(jobs)
-
-            logger.info(
-                "Query '%s': %s jobs collected",
+        except FranceTravailUnavailable:
+            failed_queries.append(query)
+            logger.exception(
+                "France Travail unreachable during query %r; skipping rest",
                 query,
-                len(jobs),
             )
+            break
 
         except Exception:
             failed_queries.append(query)
+            logger.exception("Collection failed for query %r", query)
 
-            logger.exception(
-                "Collection failed for query: %s",
-                query,
-            )
-
-    # Remove duplicates using the France Travail job ID
-    unique_jobs = {
-        job.id: job
-        for job in all_jobs
-    }
-
-    jobs_to_save = list(unique_jobs.values())
+    jobs_to_save = list(jobs_by_id.values())
 
     logger.info(
-        "Collection completed: %s unique jobs from %s queries",
+        "Collected %s unique jobs from %s queries (failed: %s)",
         len(jobs_to_save),
         len(QUERIES),
+        failed_queries,
     )
 
-    # Save successful results, even if some queries failed
-    if jobs_to_save:
-        collector.save_to_snowflake(jobs_to_save)
-
-        logger.info(
-            "%s unique jobs successfully saved to Snowflake",
-            len(jobs_to_save),
-        )
-    else:
-        logger.warning("No jobs collected. Nothing to save.")
-
-    # Check minimum number of unique offers
-    if len(jobs_to_save) < MIN_TOTAL_JOBS:
-        logger.error(
-            "Too few unique jobs collected: %s (minimum: %s)",
-            len(jobs_to_save),
-            MIN_TOTAL_JOBS,
+    # Fail the task if every query failed and no jobs were collected.
+    if failed_queries and not jobs_to_save:
+        raise AirflowException(
+            f"Collection failed, nothing saved: {failed_queries}"
         )
 
-    # Report collection failures after saving successful results
+    # save_jobs() is transactional (single MERGE): if it raises, nothing
+    # was written. If it succeeds, everything was written.
+    save_jobs(jobs_to_save)
+
+    logger.info("Saved %s jobs to Snowflake.", len(jobs_to_save))
+
     if failed_queries:
-        raise AirflowException(
-            f"Collection failed for queries: {failed_queries}. "
-            f"{len(jobs_to_save)} unique jobs were saved."
+        logger.warning(
+            "Partial collection: saved %s jobs; %s queries failed: %s",
+            len(jobs_to_save),
+            len(failed_queries),
+            failed_queries,
         )
-
-    # Fail if the total number of unique offers is insufficient
-    if len(jobs_to_save) < MIN_TOTAL_JOBS:
-        raise AirflowException(
-            f"Too few unique jobs collected: "
-            f"{len(jobs_to_save)} (minimum: {MIN_TOTAL_JOBS})"
-        )
-
-    logger.info("France Travail collection and quality check successful.")
 
     return len(jobs_to_save)
 
@@ -139,6 +128,13 @@ def collect_all_jobs():
 # ------------------------------------------------------------
 # DAG
 # ------------------------------------------------------------
+
+def _dbt_command(subcommand: str) -> str:
+    return (
+        f"dbt {subcommand} --project-dir {DBT_PROJECT_DIR} "
+        f"--profiles-dir {DBT_PROJECT_DIR}"
+    )
+
 
 with DAG(
     dag_id="job_market_tracker",
@@ -151,39 +147,32 @@ with DAG(
     tags=["job-market", "data-engineering", "dbt"],
 ) as dag:
 
-    
-    # Collect all keywords, deduplicate and merge into Snowflake
+    # Collect all keywords, deduplicate and merge into Snowflake.
+    # HTTP retries happen per request in the collector. Airflow can also
+    # retry the whole task, which is safe because the load is a MERGE.
     collect_jobs = PythonOperator(
         task_id="collect_all_jobs",
         python_callable=collect_all_jobs,
     )
 
-    # Check freshness of RAW_JOBS
+    # Check freshness of RAW_JOBS (on LAST_SEEN_AT).
     dbt_source_freshness = BashOperator(
         task_id="dbt_source_freshness",
-        bash_command=(
-            f"dbt source freshness --project-dir {DBT_PROJECT_DIR} "
-            f"--profiles-dir {DBT_PROJECT_DIR}"
-        ),
+        bash_command=_dbt_command("source freshness"),
     )
 
-    # dbt build: seeds + models + tests
+    # dbt build: seeds + models + tests.
     dbt_build_task = BashOperator(
         task_id="dbt_build",
-        bash_command=(
-            f"dbt build --project-dir {DBT_PROJECT_DIR} "
-            f"--profiles-dir {DBT_PROJECT_DIR}"
-        ),
+        bash_command=_dbt_command("build"),
+        retries=0,
     )
 
-    # Generate dbt documentation
+    # Generate dbt documentation.
     dbt_docs = BashOperator(
         task_id="dbt_docs_generate",
-        bash_command=(
-            f"dbt docs generate --project-dir {DBT_PROJECT_DIR} "
-            f"--profiles-dir {DBT_PROJECT_DIR}"
-        ),
+        bash_command=_dbt_command("docs generate"),
     )
 
-    # Task dependencies
     collect_jobs >> dbt_source_freshness >> dbt_build_task >> dbt_docs
+

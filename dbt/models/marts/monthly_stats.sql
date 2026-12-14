@@ -18,7 +18,7 @@ SELECT
         2
     ) AS salary_coverage_pct,
 
-    COUNT(DISTINCT company) AS unique_companies
+    COUNT(DISTINCT company_norm) AS unique_companies
 
 FROM base
 GROUP BY year, month, source

@@ -1,44 +1,43 @@
-
 version: 2
 
 models:
   - name: jobs_clean
     description: >
-      Intermediate model containing cleaned and filtered job offers.
-      Excludes job platforms and unwanted contract types.
+      Intermediate model containing cleaned job offers.
+      Excludes offers published under a job platform name and offers with an empty title.
 
     columns:
       - name: job_id
         description: "Unique identifier of the job offer"
-        tests:
+        data_tests:
           - not_null
           - unique
 
       - name: job_title
         description: "Job title"
-        tests:
+        data_tests:
           - not_null
 
       - name: company
-        description: "Company offering the position"
-        tests:
+        description: "Company name, or inconnu when the employer is anonymous"
+        data_tests:
           - not_null
 
       - name: contract_type
-        description: "Type of employment contract"
-        tests:
+        description: "Type of employment contract (only CDI is collected from the API)"
+        data_tests:
           - not_null
 
       - name: source
         description: "Source of the job offer"
-        tests:
+        data_tests:
           - not_null
           - accepted_values:
-              values: ['francetravail']
+                values: ["francetravail"]
 
       - name: published_at
         description: "Publication date of the job offer"
-        tests:
+        data_tests:
           - not_null
 
       - name: salary_mid

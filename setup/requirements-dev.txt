@@ -1,0 +1,7 @@
+# Everything needed to run the unit tests and the linter locally / in CI.
+# The unit tests do not need Airflow or Snowflake installed.
+requests>=2.31,<3
+pandas>=2.0,<4
+pytest>=8,<10
+ruff>=0.6,<1
+dbt-snowflake>=1.10,<2

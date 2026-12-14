@@ -1,4 +1,4 @@
 SELECT *
 FROM {{ source('raw', 'RAW_JOBS') }}
-WHERE published_at > CURRENT_TIMESTAMP()
+WHERE published_at::TIMESTAMP_TZ > CONVERT_TIMEZONE('UTC', CURRENT_TIMESTAMP())
  

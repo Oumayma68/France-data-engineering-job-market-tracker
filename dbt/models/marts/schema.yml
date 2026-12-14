@@ -44,7 +44,8 @@ models:
   - name: skill_trends
     description: >
       Monthly ranking of the most demanded skills,
-      based on the number of distinct job offers mentioning each skill.
+      based on distinct job offers mentioning each skill, with the percentage
+      of all monthly offers that mention the skill.
 
     columns:
       - name: skill
@@ -67,6 +68,11 @@ models:
 
       - name: mention_count
         description: "Number of distinct job offers mentioning the skill"
+        tests:
+          - not_null
+
+      - name: pct_of_jobs
+        description: "Percentage of all monthly job offers mentioning the skill"
         tests:
           - not_null
 
